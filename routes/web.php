@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ChatbotController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/contact', function () {
@@ -28,3 +29,6 @@ Route::get('/api/chatbot-instruction', function () {
         'instruction' => file_get_contents($filePath)
     ]);
 })->middleware('web');
+
+// Chatbot API endpoint (protected - API key stays on server)
+Route::post('/api/chatbot', [ChatbotController::class, 'chat'])->middleware('web');

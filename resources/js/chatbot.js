@@ -8,34 +8,10 @@ const chatbotMessages = document.getElementById('chatbot-messages');
 const chatIcon = document.getElementById('chat-icon');
 const closeIcon = document.getElementById('close-icon');
 
-// Initialize Google Generative AI with API key from .env (passed via Blade)
-const ai = new GoogleGenAI({ apiKey: ""});
-
-// System instruction loaded from secure API endpoint
-let systemInstruction = "";
-
-// Load system instruction from secure API endpoint
-async function loadSystemInstruction() {
-    try {
-        const response = await fetch('/api/chatbot-instruction');
-        if (!response.ok) {
-            throw new Error('Failed to load system instruction');
-        }
-        const data = await response.json();
-        systemInstruction = data.instruction.trim(); // Remove any trailing whitespace
-    } catch (error) {
-        console.error('Failed to load system instruction:', error);
-        // Fallback to default if file fails to load
-        systemInstruction = "You are a Chatbot for this website, answer in bahasa malaysia and short answer. Any input you receive, you should answer 'Sorry! Our Chatbot is currently under maintenance. Contact us at http://jfmnew.test/contact to learn more.'";
-    }
-}
-
-// Initialize system instruction when page loads
-loadSystemInstruction();
-
 let isOpen = false;
     let isBotResponding = false;
     let responseTimeout = null;
+    let isFirstInput = true; // Track if it's the first user input
 
     // Toggle chat window
     function toggleChat() {
@@ -71,7 +47,7 @@ let isOpen = false;
         const messageBubble = document.createElement('div');
         messageBubble.className = 'chat-bubble bot-bubble typing-indicator';
         
-        // Create typing dots using createElement for security
+        // typing dots thing
         for (let i = 0; i < 3; i++) {
             const dot = document.createElement('span');
             dot.className = 'typing-dot';
@@ -80,12 +56,10 @@ let isOpen = false;
         
         messageDiv.appendChild(messageBubble);
         chatbotMessages.appendChild(messageDiv);
-        
-        // Scroll to bottom
         chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
     }
 
-    // Hide typing indicator
+    // remove typing dots lepas dapat response
     function hideTypingIndicator() {
         const typingIndicator = document.getElementById('typing-indicator');
         if (typingIndicator) {
@@ -93,19 +67,46 @@ let isOpen = false;
         }
     }
 
-    // Convert plain URLs in text to clickable links
+    // url to hyperlink untuk bot response
     function convertUrlsToLinks(text) {
-        const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}[^\s]*)/g;
-        return text.replace(urlRegex, (url) => {
+        // First, convert email addresses to mailto links (must be done first to avoid conflicts)
+        const emailRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+        const emailPlaceholder = '___EMAIL_PLACEHOLDER___';
+        const emailMap = new Map();
+        let emailIndex = 0;
+        
+        // Replace emails with placeholders first
+        text = text.replace(emailRegex, (email) => {
+            const placeholder = `${emailPlaceholder}${emailIndex}`;
+            emailMap.set(placeholder, email);
+            emailIndex++;
+            return placeholder;
+        });
+        
+        // Convert URLs to links (won't match emails since they're placeholders now)
+        const urlRegex = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z]{2,}[^\s<>"]*)/g;
+        text = text.replace(urlRegex, (url) => {
+            // Skip if contains @ (shouldn't happen, but safety check)
+            if (url.includes('@')) {
+                return url;
+            }
+            
             let href = url;
             if (!href.startsWith('http://') && !href.startsWith('https://')) {
                 href = 'https://' + href;
             }
             return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 underline">${url}</a>`;
         });
+        
+        // Restore emails as mailto links
+        emailMap.forEach((email, placeholder) => {
+            text = text.replace(placeholder, `<a href="mailto:${email}" class="text-indigo-600 hover:text-indigo-800 underline">${email}</a>`);
+        });
+        
+        return text;
     }
 
-    // Sanitize HTML - only allow safe <a> tags for links, strip everything else
+    // Sanitize HTML - only allow safe <a> tags for links (ni sumpah aku tk tahu ape)
     function sanitizeHTML(html) {
         // First, convert plain URLs to links
         html = convertUrlsToLinks(html);
@@ -124,11 +125,17 @@ let isOpen = false;
             if (tagName === 'a') {
                 // Keep <a> tags but validate href
                 const href = element.getAttribute('href');
-                if (href && (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('/'))) {
+                if (href && (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('/') || href.startsWith('mailto:'))) {
                     // Set safe attributes
-                    element.setAttribute('target', '_blank');
-                    element.setAttribute('rel', 'noopener noreferrer');
-                    element.className = 'text-indigo-600 hover:text-indigo-800 underline';
+                    if (href.startsWith('mailto:')) {
+                        // Email links - no target or rel needed
+                        element.className = 'text-indigo-600 hover:text-indigo-800 underline';
+                    } else {
+                        // URL links - add target and rel
+                        element.setAttribute('target', '_blank');
+                        element.setAttribute('rel', 'noopener noreferrer');
+                        element.className = 'text-indigo-600 hover:text-indigo-800 underline';
+                    }
                 } else {
                     // Invalid href, convert to text
                     const textNode = document.createTextNode(element.textContent);
@@ -156,11 +163,17 @@ let isOpen = false;
         messageParagraph.className = `text-sm ${isUser ? 'text-white' : 'text-gray-800'}`;
         
         if (isUser) {
-            // User messages: always use textContent for security
             messageParagraph.textContent = message;
         } else {
-            // Bot messages: allow sanitized HTML (only links)
             messageParagraph.innerHTML = sanitizeHTML(message);
+            
+            // Add model indicator for bot messages (if available)
+            if (window.lastUsedModel) {
+                const modelIndicator = document.createElement('div');
+                modelIndicator.className = 'text-xs text-gray-500 mt-1 italic';
+                modelIndicator.textContent = `Model: ${window.lastUsedModel}`;
+                messageBubble.appendChild(modelIndicator);
+            }
         }
         
         messageBubble.appendChild(messageParagraph);
@@ -170,42 +183,46 @@ let isOpen = false;
         chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
     }
 
-    // gemini responses using @google/genai
     async function getBotResponse(userMessage) {
-        // Ensure system instruction is loaded
-        if (!systemInstruction) {
-            await loadSystemInstruction();
-        }
-        
         try {
-            const response = await ai.models.generateContent({
-                model: "gemini-2.5-flash",
-                contents: userMessage,
-                config: {
-                    systemInstruction: systemInstruction,
-                    thinkingConfig: {
-                        thinkingBudget: 0,
-                    },
-                }
+            const response = await fetch('/api/chatbot', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                },
+                body: JSON.stringify({
+                    message: userMessage
+                })
             });
-            return response.text;
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                if (data.error === 'RATE_LIMIT' || data.error === 'SERVICE_UNAVAILABLE') {
+                    throw new Error(data.error);
+                }
+                throw new Error(data.message || 'API_ERROR');
+            }
+
+            // Filter out asterisks from response
+            let filteredResponse = data.response.replace(/\*/g, '');
+            
+            // Store model for display (only set when we have a successful response)
+            if (data.model) {
+                window.lastUsedModel = data.model;
+            } else {
+                window.lastUsedModel = null;
+            }
+            
+            return filteredResponse;
         } catch (error) {
-            // Check for specific error codes
-            const errorMessage = error.message || error.toString();
-            const errorCode = error.code || error.status || error.statusCode;
-            
-            // Check for rate limit (429) or other API errors
-            if (errorCode === 429 || errorMessage.includes('429') || errorMessage.includes('rate limit') || errorMessage.includes('quota')) {
-                throw new Error('RATE_LIMIT');
+            if (error.message === 'RATE_LIMIT' || error.message === 'SERVICE_UNAVAILABLE') {
+                throw error;
             }
-            
-            // Check for API unavailable errors
-            if (errorCode === 503 || errorCode === 500 || errorMessage.includes('unavailable') || errorMessage.includes('service')) {
-                throw new Error('SERVICE_UNAVAILABLE');
-            }
-            
-            // Re-throw other errors
-            throw error;
+            throw new Error('API_ERROR');
         }
     }
 
@@ -241,9 +258,21 @@ let isOpen = false;
         const message = chatbotInput.value.trim();
         if (message === '' || isBotResponding) return;
 
+        // Hide hint on first input
+        if (isFirstInput) {
+            const hintElement = document.getElementById('chatbot-hint');
+            if (hintElement) {
+                hintElement.style.display = 'none';
+            }
+            isFirstInput = false;
+        }
+
         // Disable input
         isBotResponding = true;
         setInputEnabled(false);
+
+        // Clear previous model name at start of new request
+        window.lastUsedModel = null;
 
         // Add user message
         addMessage(message, true);
@@ -259,18 +288,21 @@ let isOpen = false;
             // Hide typing indicator
             hideTypingIndicator();
             
-            // Add bot response
+            // Add bot response (model name will be set in getBotResponse if successful)
             addMessage(botResponse, false);
         } catch (error) {
             console.error('Error:', error);
             hideTypingIndicator();
+            
+            // Clear model name on error (no successful response)
+            window.lastUsedModel = null;
             
             // Check for specific error types
             const errorMessage = error.message || error.toString();
             
             if (errorMessage === 'RATE_LIMIT' || errorMessage === 'SERVICE_UNAVAILABLE') {
                 // API is unavailable (rate limit, service down, etc.)
-                addMessage('Maaf, Chatbot kami terdapat masalah teknikal buat masa ini. Sila hubungi kami melalui http://jfmnew.test/contact untuk maklumat lanjut.', false);
+                addMessage('Maaf, Chatbot kami terdapat masalah teknikal buat masa ini. Sila hubungi kami di http://jfmnew.test/contact jika anda ada pertanyaan.', false);
             } else {
                 // Other technical errors
                 addMessage('Maaf, Terdapat masalah teknikal. Sila cuba lagi atau hubungi kami melalui http://jfmnew.test/contact untuk maklumat lanjut.', false);

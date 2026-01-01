@@ -8,6 +8,9 @@
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
     <link rel="shortcut icon" type="image/png" href="{{ asset('favicon.png') }}">
     
+    {{-- CSRF Token for API requests --}}
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    
     @yield('head')
     
     @vite(['resources/css/app.css', 'resources/js/app.js'])

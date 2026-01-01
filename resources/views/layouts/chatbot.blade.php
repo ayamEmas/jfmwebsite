@@ -19,7 +19,7 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
                 </svg>
-                <h3 class="font-semibold text-lg">Chatbot - JFM Corporation</h3>
+                <h3 class="font-semibold text-lg">Chatbot AI - JFM Corporation</h3>
             </div>
             <button id="chatbot-minimize" class="text-white hover:text-gray-200 transition-colors">
                 <svg width="20px" height="20px" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path fill="#ffffff" d="M104.704 338.752a64 64 0 0 1 90.496 0l316.8 316.8 316.8-316.8a64 64 0 0 1 90.496 90.496L557.248 791.296a64 64 0 0 1-90.496 0L104.704 429.248a64 64 0 0 1 0-90.496z"/></svg>
@@ -32,6 +32,12 @@
             <div class="flex justify-start">
                 <div class="chat-bubble bot-bubble">
                     <p class="text-gray-800 text-sm">Selamat Datang ke Website JFM Corporation Sdn Bhd! Bagaimana saya boleh membantu anda hari ini?</p>
+                </div>
+            </div>
+            <!-- Hint Message (disappears on first input) -->
+            <div id="chatbot-hint" class="flex justify-center pt-4">
+                <div class="bg-gray-100 border border-gray-200 rounded-lg p-3 max-w-xs">
+                    <p class="text-gray-500 text-xs text-center">Jika Chatbot AI tidak dapat menjawab pertanyaan anda, sila hubungi kami di <a href="{{ route('contactus') }}" class="text-indigo-600 hover:text-indigo-800 underline">http://jfmnew.test/contact</a></p>
                 </div>
             </div>
         </div>
